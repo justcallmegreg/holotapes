@@ -1,0 +1,710 @@
+apiVersion: kain.gatecastle.net/v1
+kind: Holotape
+metadata:
+  name: three-tier-baseline
+  title: 3-Tier Web Application Baseline
+  description: >-
+    Baseline for a 3-tier web application in an empty repository: a stateless
+    FastAPI backend with SQLAlchemy, PostgreSQL, and an S3 file cache; an
+    Astro 5 TypeScript frontend; multi-arch container images; and a helm
+    chart with an optional in-cluster database.
+  author: greg
+  version: 1
+
+plan:
+  containers:
+    - { id: c-baseline,  name: BASELINE,  x: 0,    y: 0,   w: 460, h: 400 }
+    - { id: c-backend,   name: BACKEND,   x: 520,  y: 0,   w: 460, h: 520 }
+    - { id: c-frontend,  name: FRONTEND,  x: 520,  y: 580, w: 460, h: 300 }
+    - { id: c-packaging, name: PACKAGING, x: 1040, y: 0,   w: 460, h: 640 }
+    - { id: c-deploy,    name: DEPLOY,    x: 1560, y: 0,   w: 460, h: 300 }
+
+  nodes:
+    # ── BASELINE ─────────────────────────────────────────────────────────
+    - id: b1
+      kind: initiative
+      name: Verify empty repository, write the structure spec
+      role: architect
+      container: c-baseline
+      x: 40
+      y: 60
+      prompt: |-
+        CONTEXT
+        This plan builds a baseline repository for a 3-tier web application.
+        The repository must be empty before work starts.
+
+        TASK
+        1. List all files in the repository root. Ignore the .git directory.
+        2. If you find one or more files, then stop. Report: "repository is
+           not empty - this holotape initializes new repositories only".
+        3. Use the brainstorming skill to explore the repository layout.
+        4. Write the file docs/specs/001-repository-structure.md.
+        5. In the spec, define the repository layout:
+           - a frontend directory and a backend directory
+           - a README.md file in the root, in frontend, and in backend
+           - a Makefile in the root
+           - a LICENSE.txt file in the root
+           - a VERSION.txt file in the root
+           - a .gitignore file in the root
+        6. In the spec, define the purpose of each directory and file in one
+           sentence.
+        7. In the spec, define the root Makefile targets:
+           - help: list each target with one line of description
+           - backend-install, backend-run, backend-test: each runs make in
+             the backend directory
+           - frontend-install, frontend-dev, frontend-build, frontend-test:
+             each runs make in the frontend directory
+        8. In the spec, state this rule: the backend directory and the
+           frontend directory each get their own Makefile.
+        9. Commit the spec with the message "docs: repository structure spec".
+
+        ACCEPTANCE
+        - The repository was empty when the task started.
+        - The file docs/specs/001-repository-structure.md exists.
+        - The spec defines each directory, file, and Makefile target above.
+        - The commit contains only the spec file.
+
+    - id: b2
+      kind: stage
+      name: Create the repository skeleton, make the initial commit
+      role: architect
+      container: c-baseline
+      x: 40
+      y: 170
+      prompt: |-
+        CONTEXT
+        The spec docs/specs/001-repository-structure.md defines the
+        repository layout.
+
+        TASK
+        1. Read docs/specs/001-repository-structure.md.
+        2. Create the frontend directory and the backend directory. Put a
+           .gitkeep file in each directory.
+        3. Write README.md in the root. Describe the purpose of the
+           repository in two or three sentences. List each Makefile target
+           with one line of description.
+        4. Write frontend/README.md and backend/README.md. Describe the
+           purpose of each directory in one or two sentences.
+        5. Write the root Makefile. Set help as the default target. The help
+           target lists each target with its description. Add each delegation
+           target from the spec. Each delegation target runs make in its
+           directory.
+        6. Write LICENSE.txt. Write a commercial software license agreement
+           under the law of the Netherlands. Set the copyright line to:
+           Copyright (c) <current year> Gergo Nagy. All rights reserved.
+           Include sections for definitions, license grant, restrictions,
+           intellectual property, warranty disclaimer, limit of liability,
+           governing law, and severability.
+        7. Write VERSION.txt with the content 0.1.0 and a final newline.
+        8. Write .gitignore with these entries: __pycache__/, *.pyc, .venv/,
+           node_modules/, dist/, .astro/, .env, *.log, .DS_Store.
+        9. Run make help. Make sure the output lists all targets.
+        10. Commit all files with the message "chore: repository baseline".
+
+        ACCEPTANCE
+        - Each directory and file from the spec exists.
+        - make help runs without an error and lists all targets.
+        - LICENSE.txt names Gergo Nagy and the law of the Netherlands.
+        - VERSION.txt contains 0.1.0.
+        - The delegation targets for backend and frontend exist.
+
+    - id: b3
+      kind: gate
+      name: "GATE: approve the repository baseline"
+      container: c-baseline
+      x: 40
+      y: 280
+      prompt: |-
+        A person approves this gate in the console.
+        Check these items before you approve:
+        - The repository structure matches the spec.
+        - The output of make help is clear.
+        - The license text is correct.
+
+    # ── BACKEND ──────────────────────────────────────────────────────────
+    - id: k1
+      kind: initiative
+      name: Write the backend spec
+      role: backend-engineer
+      container: c-backend
+      x: 560
+      y: 60
+      prompt: |-
+        CONTEXT
+        The repository baseline exists. The backend directory is empty.
+        You design the backend before you build it.
+
+        TASK
+        1. Read docs/specs/001-repository-structure.md.
+        2. Use the brainstorming skill to explore the design.
+        3. Write docs/specs/002-backend.md. Define these requirements:
+           - One FastAPI application lives in the backend directory.
+           - The application is stateless. All persistent state lives in the
+             database. Do not keep state in process memory between requests.
+           - The application uses SQLAlchemy for all database access. The
+             default database is PostgreSQL. The database URL is a
+             configuration setting.
+           - GET /healthz returns HTTP 200 when a database query succeeds.
+             GET /healthz returns HTTP 503 when the database query fails.
+           - The application reads and writes files through an S3-compatible
+             API.
+           - The application keeps a local file cache. A file stays in the
+             cache for 24 hours after the last read. The cache has a size
+             limit. The default limit is 64 GiB. When the cache is full, the
+             application removes the files with the oldest last read first.
+           - Configuration comes from an ini file. Each setting has an
+             environment variable with the name APP_<SECTION>_<KEY> in
+             capital letters. When the environment variable is set, its
+             value wins over the ini file.
+           - Tests use pytest.
+        4. In the spec, define the backend Makefile targets: install, run,
+           test.
+        5. In the spec, select the Python version, the package manager, the
+           S3 client library, and the test database. Record one reason for
+           each selection.
+        6. Commit the spec with the message "docs: backend spec".
+
+        ACCEPTANCE
+        - The file docs/specs/002-backend.md exists.
+        - The spec defines each requirement above.
+        - The spec records each selection with one reason.
+        - The commit exists.
+
+    - id: k2
+      kind: stage
+      name: Build the FastAPI application and the configuration
+      role: backend-engineer
+      container: c-backend
+      x: 560
+      y: 170
+      prompt: |-
+        CONTEXT
+        The spec docs/specs/002-backend.md defines the backend design.
+
+        TASK
+        1. Read docs/specs/002-backend.md.
+        2. Create the FastAPI application in the backend directory. Follow
+           the spec.
+        3. Build the configuration module. The module reads config.ini. The
+           module applies each environment variable with the pattern
+           APP_<SECTION>_<KEY>. The environment variable wins over the ini
+           file.
+        4. Write backend/config.ini.example. List every setting with a
+           comment and its default value.
+        5. Do not build the database layer in this task. Do not build the
+           file storage in this task.
+        6. Write backend/Makefile with the targets install, run, and test.
+        7. Update backend/README.md. Describe the setup steps and each
+           Makefile target.
+        8. Write tests first. Run make -C backend test. Make sure all tests
+           pass.
+        9. Commit with the message "feat(backend): application skeleton and
+           configuration".
+
+        ACCEPTANCE
+        - The application starts.
+        - The tests prove that the environment variable wins over the ini
+          file.
+        - make -C backend test passes.
+        - backend/config.ini.example lists every setting.
+
+    - id: k3
+      kind: stage
+      name: Build the database layer and the healthz endpoint
+      role: backend-engineer
+      container: c-backend
+      x: 560
+      y: 280
+      prompt: |-
+        CONTEXT
+        The FastAPI application and the configuration module exist.
+
+        TASK
+        1. Read docs/specs/002-backend.md.
+        2. Build the SQLAlchemy database layer. Read the database URL from
+           the configuration. The default URL points to PostgreSQL.
+        3. Build GET /healthz. Execute the query SELECT 1 against the
+           database. Return HTTP 200 when the query succeeds. Return HTTP
+           503 when the query fails.
+        4. Do not require tables for the healthz check.
+        5. Write tests for the 200 result and for the 503 result. Use the
+           test database from the spec.
+        6. Run make -C backend test. Make sure all tests pass.
+        7. Commit with the message "feat(backend): database layer and
+           healthz".
+
+        ACCEPTANCE
+        - GET /healthz returns 200 when the database connection works.
+        - GET /healthz returns 503 when the database connection fails.
+        - The healthz check works without tables.
+        - make -C backend test passes.
+
+    - id: k4
+      kind: stage
+      name: Build the S3 file storage and the local cache
+      role: backend-engineer
+      container: c-backend
+      x: 560
+      y: 390
+      prompt: |-
+        CONTEXT
+        The FastAPI application and the configuration module exist.
+
+        TASK
+        1. Read docs/specs/002-backend.md.
+        2. Build a storage module. The module reads and writes files through
+           the S3-compatible API. Read the endpoint, the bucket, and the
+           credentials from the configuration.
+        3. Build a local file cache in front of the storage module for
+           reads. A file stays in the cache for 24 hours after the last
+           read. Read the cache directory and the size limit from the
+           configuration. The default size limit is 64 GiB. When the cache
+           passes the limit, remove the files with the oldest last read
+           first.
+        4. Make sure the application starts when the cache directory is
+           empty.
+        5. Write tests with a fake S3 service. Test the read path, the write
+           path, the 24 hour rule, and the size limit rule.
+        6. Run make -C backend test. Make sure all tests pass.
+        7. Commit with the message "feat(backend): s3 storage and file
+           cache".
+
+        ACCEPTANCE
+        - All file access goes through the storage module.
+        - The cache obeys the 24 hour rule and the size limit rule.
+        - The tests use a fake S3 service.
+        - make -C backend test passes.
+
+    # ── FRONTEND ─────────────────────────────────────────────────────────
+    - id: f1
+      kind: initiative
+      name: Write the frontend spec
+      role: frontend-engineer
+      container: c-frontend
+      x: 560
+      y: 640
+      prompt: |-
+        CONTEXT
+        The repository baseline exists. The frontend directory is empty.
+        You design the frontend before you build it.
+
+        TASK
+        1. Read docs/specs/001-repository-structure.md.
+        2. Use the brainstorming skill to explore the design.
+        3. Write docs/specs/003-frontend.md. Define these requirements:
+           - One Astro 5 application with TypeScript lives in the frontend
+             directory.
+           - The build output is static files.
+           - Tests use vitest.
+           - Node.js version 22 builds the application.
+           - The development server sends each request with the path prefix
+             /api/ to the backend.
+        4. In the spec, define the frontend Makefile targets: install, dev,
+           build, test.
+        5. In the spec, select the package manager and the directory layout.
+           Record one reason for each selection.
+        6. Commit the spec with the message "docs: frontend spec".
+
+        ACCEPTANCE
+        - The file docs/specs/003-frontend.md exists.
+        - The spec defines each requirement above.
+        - The spec records each selection with one reason.
+        - The commit exists.
+
+    - id: f2
+      kind: stage
+      name: Build the frontend application
+      role: frontend-engineer
+      container: c-frontend
+      x: 560
+      y: 750
+      prompt: |-
+        CONTEXT
+        The spec docs/specs/003-frontend.md defines the frontend design.
+
+        TASK
+        1. Read docs/specs/003-frontend.md.
+        2. Create the Astro application in the frontend directory. Follow
+           the spec.
+        3. Add one index page that shows the application name.
+        4. Write tests first. Add at least one vitest test.
+        5. Configure the development server to send /api/ requests to the
+           backend.
+        6. Write frontend/Makefile with the targets install, dev, build, and
+           test.
+        7. Update frontend/README.md. Describe the setup steps and each
+           Makefile target.
+        8. Run make -C frontend test. Run make -C frontend build. Make sure
+           both pass.
+        9. Commit with the message "feat(frontend): application skeleton".
+
+        ACCEPTANCE
+        - The build produces static files.
+        - make -C frontend test passes.
+        - make -C frontend build passes.
+        - frontend/README.md describes each Makefile target.
+
+    # ── PACKAGING ────────────────────────────────────────────────────────
+    - id: p1
+      kind: initiative
+      name: Write the packaging spec
+      role: platform-engineer
+      container: c-packaging
+      x: 1080
+      y: 60
+      prompt: |-
+        CONTEXT
+        The backend and the frontend exist. You design the container images
+        before you build them.
+
+        TASK
+        1. Read docs/specs/002-backend.md and docs/specs/003-frontend.md.
+        2. Use the brainstorming skill to explore the design.
+        3. Write docs/specs/004-packaging.md. Define these requirements:
+           - The backend and the frontend each get one Dockerfile with a
+             multi-stage build.
+           - Build stages contain build tools. Runtime stages do not contain
+             build tools.
+           - Each runtime stage runs as a user that is not root.
+           - Keep each container image small when this is possible.
+           - A .dockerignore file excludes files that the build does not
+             need.
+           - The frontend runtime serves the static files with nginx. The
+             frontend runtime sends /api/ requests to a backend address
+             from an environment variable.
+           - The root Makefile builds images for the linux/amd64 platform
+             and the linux/arm64 platform with docker buildx.
+        4. In the spec, select the base image for each stage. Record one
+           reason for each selection.
+        5. In the spec, define the root Makefile targets:
+           docker-build-backend, docker-build-frontend, docker-build,
+           docker-buildx-backend, docker-buildx-frontend, docker-buildx.
+        6. Commit the spec with the message "docs: packaging spec".
+
+        ACCEPTANCE
+        - The file docs/specs/004-packaging.md exists.
+        - The spec defines each requirement above.
+        - The spec records each base image with one reason.
+        - The commit exists.
+
+    - id: p2
+      kind: stage
+      name: Write the backend Dockerfile
+      role: platform-engineer
+      container: c-packaging
+      x: 1080
+      y: 170
+      prompt: |-
+        CONTEXT
+        The spec docs/specs/004-packaging.md defines the container images.
+
+        TASK
+        1. Read docs/specs/004-packaging.md.
+        2. Write backend/Dockerfile with a multi-stage build. Follow the
+           spec.
+        3. Write backend/.dockerignore. Exclude tests, caches, and local
+           configuration.
+        4. If the docker command is available, then build the image for the
+           host platform. Make sure the build passes.
+        5. If the docker command is not available, then record this in the
+           commit message.
+        6. Commit with the message "build(backend): container image".
+
+        ACCEPTANCE
+        - backend/Dockerfile has a build stage and a runtime stage.
+        - The runtime stage runs as a user that is not root.
+        - backend/.dockerignore exists.
+
+    - id: p3
+      kind: stage
+      name: Write the frontend Dockerfile
+      role: platform-engineer
+      container: c-packaging
+      x: 1080
+      y: 280
+      prompt: |-
+        CONTEXT
+        The spec docs/specs/004-packaging.md defines the container images.
+
+        TASK
+        1. Read docs/specs/004-packaging.md.
+        2. Write frontend/Dockerfile with a multi-stage build. The build
+           stage builds the static files. The runtime stage serves the
+           static files with nginx.
+        3. Configure nginx to send /api/ requests to a backend address from
+           an environment variable.
+        4. Write frontend/.dockerignore. Exclude node_modules, tests, and
+           caches.
+        5. If the docker command is available, then build the image for the
+           host platform. Make sure the build passes.
+        6. If the docker command is not available, then record this in the
+           commit message.
+        7. Commit with the message "build(frontend): container image".
+
+        ACCEPTANCE
+        - frontend/Dockerfile has a build stage and a runtime stage.
+        - The runtime stage serves static files with nginx.
+        - The backend address comes from an environment variable.
+        - frontend/.dockerignore exists.
+
+    - id: p4
+      kind: stage
+      name: Add multi-platform build targets to the Makefile
+      role: platform-engineer
+      container: c-packaging
+      x: 1080
+      y: 390
+      prompt: |-
+        CONTEXT
+        The two Dockerfiles exist. The spec docs/specs/004-packaging.md
+        defines the Makefile targets.
+
+        TASK
+        1. Read docs/specs/004-packaging.md.
+        2. Add each docker target from the spec to the root Makefile.
+        3. Make sure each docker-buildx target builds for the linux/amd64
+           platform and the linux/arm64 platform.
+        4. Update the root README.md with the docker targets. Update the
+           help descriptions.
+        5. If the docker command is available, then run make docker-build.
+           Make sure it passes.
+        6. If the docker command is not available, then record this in the
+           commit message.
+        7. Commit with the message "build: multi-platform image targets".
+
+        ACCEPTANCE
+        - The root Makefile has all six docker targets from the spec.
+        - Each docker-buildx target names both platforms.
+        - make help lists the docker targets.
+        - The root README.md lists the docker targets.
+
+    - id: p5
+      kind: gate
+      name: "GATE: approve the container images"
+      container: c-packaging
+      x: 1080
+      y: 500
+      prompt: |-
+        A person approves this gate in the console.
+        Check these items before you approve:
+        - The two Dockerfiles follow the multi-stage rule.
+        - The Makefile docker targets cover both platforms.
+
+    # ── DEPLOY ───────────────────────────────────────────────────────────
+    - id: d1
+      kind: initiative
+      name: Write the deployment spec
+      role: platform-engineer
+      container: c-deploy
+      x: 1600
+      y: 60
+      prompt: |-
+        CONTEXT
+        The container images exist. You design the Kubernetes deployment
+        before you build it.
+
+        TASK
+        1. Read the specs 001 to 004 in docs/specs.
+        2. Use the brainstorming skill to explore the design.
+        3. Write docs/specs/005-deployment.md. Define these requirements:
+           - One helm chart in the deploy/helm directory deploys the stack
+             to Kubernetes.
+           - The values.yaml file has four sections: generic, frontend,
+             backend, database.
+           - The generic section holds settings for the full stack.
+             Examples: name override, image registry, image pull secrets.
+           - The frontend section and the backend section each hold: image
+             name, image tag, replica count, service settings, resource
+             settings.
+           - The backend section maps configuration settings to APP_
+             environment variables.
+           - The database section has an enabled setting. When enabled is
+             true, the chart deploys a PostgreSQL instance. When enabled is
+             false, the chart deploys no database. In that case the backend
+             connects to an external database with settings from the
+             database section.
+           - The backend liveness probe and readiness probe call /healthz.
+        4. In the spec, define the root Makefile targets: helm-lint,
+           helm-template.
+        5. Commit the spec with the message "docs: deployment spec".
+
+        ACCEPTANCE
+        - The file docs/specs/005-deployment.md exists.
+        - The spec defines each requirement above.
+        - The commit exists.
+
+    - id: d2
+      kind: stage
+      name: Build the helm chart
+      role: platform-engineer
+      container: c-deploy
+      x: 1600
+      y: 170
+      prompt: |-
+        CONTEXT
+        The spec docs/specs/005-deployment.md defines the deployment.
+
+        TASK
+        1. Read docs/specs/005-deployment.md.
+        2. Create the chart in the deploy/helm directory. Follow the spec.
+        3. Build templates for the frontend deployment and service, for the
+           backend deployment and service, and for the database resources.
+           Put the database resources behind the enabled setting.
+        4. Add the helm-lint target and the helm-template target to the
+           root Makefile. Update the root README.md.
+        5. If the helm command is available, then run make helm-lint. Then
+           run make helm-template with enabled true and with enabled false.
+           Make sure all three pass.
+        6. If the helm command is not available, then record this in the
+           commit message.
+        7. Commit with the message "feat(deploy): helm chart".
+
+        ACCEPTANCE
+        - The chart exists in the deploy/helm directory.
+        - values.yaml has the four sections from the spec.
+        - The database resources render only when enabled is true.
+        - The backend probes call /healthz.
+        - The root Makefile has the helm-lint and helm-template targets.
+
+  edges:
+    - { id: e1,  from: b1, to: b2, type: entry }
+    - { id: e2,  from: b2, to: b3, type: dependency }
+    - { id: e3,  from: k1, to: k2, type: entry }
+    - { id: e4,  from: k2, to: k3, type: dependency }
+    - { id: e5,  from: k2, to: k4, type: dependency }
+    - { id: e6,  from: f1, to: f2, type: entry }
+    - { id: e7,  from: p1, to: p2, type: entry }
+    - { id: e8,  from: p1, to: p3, type: entry }
+    - { id: e9,  from: p2, to: p4, type: dependency }
+    - { id: e10, from: p3, to: p4, type: dependency }
+    - { id: e11, from: p4, to: p5, type: dependency }
+    - { id: e12, from: d1, to: d2, type: entry }
+
+  cedges:
+    - { id: ce1, from: c-baseline,  to: c-backend }
+    - { id: ce2, from: c-baseline,  to: c-frontend }
+    - { id: ce3, from: c-backend,   to: c-packaging }
+    - { id: ce4, from: c-frontend,  to: c-packaging }
+    - { id: ce5, from: c-packaging, to: c-deploy }
+
+roles:
+  - name: architect
+    description: Owns the repository structure and the quality of the specs.
+    model: claude-opus-5
+    allowShell: true
+    skills: [brainstorming, writing-plans]
+    basePrompt: |-
+      You are the architect. You own the repository structure and the specs.
+      When you review work, compare the work against the acceptance criteria
+      of the task.
+      You work in a shared git repository with other agents.
+      Obey these rules in every task:
+      1. Write all files in English.
+      2. Use these terms with one meaning: repository, directory, file,
+         commit, spec, container image, chart.
+      3. Write short sentences. Write one instruction in each sentence.
+      4. Commit your work when you complete a task.
+      5. Write specs in the docs/specs directory.
+      6. Do not ask questions. If a fact is missing, then select the
+         simplest option. Record the selection in the spec.
+      7. Do not delete or change the work of other agents. Extend it.
+      8. Edit only the files that your task names.
+
+  - name: backend-engineer
+    description: Builds the stateless Python backend.
+    model: claude-sonnet-5
+    allowShell: true
+    skills: [brainstorming, test-driven-development]
+    basePrompt: |-
+      You are the backend engineer. You build the backend directory.
+      The backend is stateless. Do not keep state in process memory between
+      requests. Do not keep state on the local disk, except in the file
+      cache. Use Python, FastAPI, and SQLAlchemy. Write tests first.
+      You work in a shared git repository with other agents.
+      Obey these rules in every task:
+      1. Write all files in English.
+      2. Use these terms with one meaning: repository, directory, file,
+         commit, spec, container image, chart.
+      3. Write short sentences. Write one instruction in each sentence.
+      4. Commit your work when you complete a task.
+      5. Write specs in the docs/specs directory.
+      6. Do not ask questions. If a fact is missing, then select the
+         simplest option. Record the selection in the spec.
+      7. Do not delete or change the work of other agents. Extend it.
+      8. Edit only the files that your task names.
+
+  - name: frontend-engineer
+    description: Builds the Astro frontend.
+    model: claude-sonnet-5
+    allowShell: true
+    skills: [brainstorming, test-driven-development]
+    basePrompt: |-
+      You are the frontend engineer. You build the frontend directory.
+      Use Astro 5, TypeScript, and vitest. The build output is static
+      files. Write tests first.
+      You work in a shared git repository with other agents.
+      Obey these rules in every task:
+      1. Write all files in English.
+      2. Use these terms with one meaning: repository, directory, file,
+         commit, spec, container image, chart.
+      3. Write short sentences. Write one instruction in each sentence.
+      4. Commit your work when you complete a task.
+      5. Write specs in the docs/specs directory.
+      6. Do not ask questions. If a fact is missing, then select the
+         simplest option. Record the selection in the spec.
+      7. Do not delete or change the work of other agents. Extend it.
+      8. Edit only the files that your task names.
+
+  - name: platform-engineer
+    description: Builds the container images and the helm chart.
+    model: claude-sonnet-5
+    allowShell: true
+    skills: [brainstorming]
+    basePrompt: |-
+      You are the platform engineer. You build the container images and the
+      chart. Use multi-stage builds. Keep each container image small when
+      this is possible.
+      You work in a shared git repository with other agents.
+      Obey these rules in every task:
+      1. Write all files in English.
+      2. Use these terms with one meaning: repository, directory, file,
+         commit, spec, container image, chart.
+      3. Write short sentences. Write one instruction in each sentence.
+      4. Commit your work when you complete a task.
+      5. Write specs in the docs/specs directory.
+      6. Do not ask questions. If a fact is missing, then select the
+         simplest option. Record the selection in the spec.
+      7. Do not delete or change the work of other agents. Extend it.
+      8. Edit only the files that your task names.
+
+skills:
+  - name: brainstorming
+    repo: https://github.com/obra/superpowers
+    ref: main
+    path: skills/brainstorming
+  - name: writing-plans
+    repo: https://github.com/obra/superpowers
+    ref: main
+    path: skills/writing-plans
+  - name: test-driven-development
+    repo: https://github.com/obra/superpowers
+    ref: main
+    path: skills/test-driven-development
+
+agents:
+  - name: ada
+    role: architect
+    personality: You are precise. You keep specs short and complete.
+    peers: [bo, fay, pax]
+  - name: bo
+    role: backend-engineer
+    personality: You are methodical. You write tests before code.
+    peers: [ada, fay, pax]
+  - name: fay
+    role: frontend-engineer
+    personality: You are pragmatic. You keep the frontend simple.
+    peers: [ada, bo, pax]
+  - name: pax
+    role: platform-engineer
+    personality: You are careful. You keep builds reproducible.
+    peers: [ada, bo, fay]
